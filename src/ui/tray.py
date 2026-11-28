@@ -28,6 +28,7 @@ class SystemTrayController(QObject):
     show_requested = Signal()
     toggle_vcam_requested = Signal()
     toggle_autoframe_requested = Signal()
+    check_update_requested = Signal()
     quit_requested = Signal()
 
     def __init__(self, parent=None) -> None:
@@ -45,9 +46,13 @@ class SystemTrayController(QObject):
         act_vcam.triggered.connect(self.toggle_vcam_requested.emit)
         menu.addAction(act_vcam)
 
-        act_af = QAction("切换自动对焦头像", menu)
+        act_af = QAction("切换定格跟焦开关", menu)
         act_af.triggered.connect(self.toggle_autoframe_requested.emit)
         menu.addAction(act_af)
+
+        act_upd = QAction("检查软件更新...", menu)
+        act_upd.triggered.connect(self.check_update_requested.emit)
+        menu.addAction(act_upd)
 
         menu.addSeparator()
         act_quit = QAction("彻底退出", menu)

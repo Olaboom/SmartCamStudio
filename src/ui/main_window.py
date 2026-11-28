@@ -25,7 +25,10 @@ from src.config import PRESETS_DIR, AppConfig
 from src.pipeline.processor import VideoProcessor
 from src.ui.preview_widget import PreviewWidget
 from src.ui.tray import create_camera_icon
+from src.ui.update_dialog import UpdateDialog, UsageGuideDialog
 from src.ui.widgets import BackdropTile, LabeledSlider, SegmentedBar, SwitchRow
+from src.updater import ReleaseInfo, UpdateCheckWorker
+from src.version import APP_VERSION
 from src.vision.beauty import BEAUTY_PRESETS
 from src.vision.funny_fx import FUNNY_SPECS
 
@@ -190,6 +193,8 @@ class MainWindow(QMainWindow):
         self._funny_tiles: list[tuple[str, BackdropTile]] = []
         self._last_gpu_sub = ""
         self._last_vcam_hint = ""
+        self._cached_release: ReleaseInfo | None = None
+        self._bg_update_worker: UpdateCheckWorker | None = None
 
         # Debounced config writer eliminates disk I/O stalls during live slider drags
         self._save_timer = QTimer(self)
@@ -218,6 +223,9 @@ class MainWindow(QMainWindow):
         self._cam_watch.timeout.connect(self._sync_cam_waiting_hint)
         self._cam_watch.start()
 
+        # Silent startup check for newer GitHub Releases after 3.5 seconds
+        QTimer.singleShot(3500, self._run_silent_update_check)
+
     def _sync_cam_waiting_hint(self) -> None:
         if self.camera.last_error:
             self.preview.set_waiting_message(self.camera.last_error)
@@ -244,13 +252,23 @@ class MainWindow(QMainWindow):
 
         brand_col = QVBoxLayout()
         brand_col.setSpacing(1)
-        lbl_brand = QLabel("SmartCam Studio")
+        lbl_brand = QLabel(f"SmartCam Studio  v{APP_VERSION}")
         lbl_brand.setStyleSheet("font-size:16px; font-weight:700; color:#F9FAFB; letter-spacing:0.3px;")
         self.lbl_gpu_sub = QLabel("Optical Engine · 478-Pt FaceMesh & RTX Ready")
         self.lbl_gpu_sub.setStyleSheet("font-size:11px; color:#8B93A4;")
         brand_col.addWidget(lbl_brand)
         brand_col.addWidget(self.lbl_gpu_sub)
         h_lay.addLayout(brand_col)
+
+        self.btn_update = QPushButton("检查更新")
+        self.btn_update.setCursor(Qt.CursorShape.PointingHandCursor)
+        self.btn_update.clicked.connect(self.open_update_dialog)
+        h_lay.addWidget(self.btn_update)
+
+        btn_guide = QPushButton("调用指南")
+        btn_guide.setCursor(Qt.CursorShape.PointingHandCursor)
+        btn_guide.clicked.connect(self.open_usage_guide)
+        h_lay.addWidget(btn_guide)
 
         h_lay.addStretch(1)
 
@@ -1076,6 +1094,32 @@ class MainWindow(QMainWindow):
     def request_quit(self) -> None:
         self._force_quit = True
         self.close()
+
+    def _run_silent_update_check(self) -> None:
+        if not self._force_quit:
+            self._bg_update_worker = UpdateCheckWorker()
+            self._bg_update_worker.finished_ok.connect(self._on_silent_update_result)
+            self._bg_update_worker.start()
+
+    def _on_silent_update_result(self, info: ReleaseInfo) -> None:
+        self._cached_release = info
+        if info.has_update:
+            self.btn_update.setText(f"⬆ 新版本 {info.tag_name}")
+            self.btn_update.setObjectName("AmberPill")
+            self.btn_update.style().unpolish(self.btn_update)
+            self.btn_update.style().polish(self.btn_update)
+
+    def open_update_dialog(self) -> None:
+        from PySide6.QtWidgets import QApplication
+        self.showNormal()
+        self.activateWindow()
+        dlg = UpdateDialog(cached_info=self._cached_release, parent=self)
+        dlg.upgrade_ready_to_restart.connect(lambda: (self.request_quit(), QApplication.instance().quit()))
+        dlg.exec()
+
+    def open_usage_guide(self) -> None:
+        dlg = UsageGuideDialog(vcam_active=bool(self.processor.vcam.active), parent=self)
+        dlg.exec()
 
     def closeEvent(self, event: QCloseEvent) -> None:
         if not self._force_quit:

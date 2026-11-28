@@ -19,7 +19,7 @@ import winreg
 import zipfile
 
 APP_NAME = "SmartCam Studio"
-APP_VERSION = "2.0.0"
+APP_VERSION = "2.1.0"
 APP_EXE_NAME = "SmartCamStudio.exe"
 UNINSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\SmartCamStudio"
 
@@ -125,7 +125,16 @@ def perform_install(
         members = zf.infolist()
         total = max(len(members), 1)
         for idx, member in enumerate(members, 1):
-            zf.extract(member, install_dir)
+            for attempt in range(6):
+                try:
+                    zf.extract(member, install_dir)
+                    break
+                except PermissionError:
+                    if attempt == 5:
+                        raise
+                    _stop_running_instances()
+                    import time as _t
+                    _t.sleep(0.6)
             if progress_cb and (idx % 8 == 0 or idx == total):
                 progress_cb(idx, total, member.filename)
 
@@ -358,17 +367,23 @@ def main() -> int:
     args, _ = parser.parse_known_args()
 
     if args.silent:
-        dest = Path(args.dir) if args.dir else Path(_default_install_dir())
-        exe = perform_install(
-            install_dir=dest,
-            make_desktop=not args.no_shortcuts,
-            make_startmenu=not args.no_shortcuts,
-            register_uninstall=not args.no_shortcuts,
-        )
-        if args.launch and exe.exists():
-            subprocess.Popen([str(exe)], cwd=str(exe.parent))
-        print(f"[SILENT INSTALL OK] -> {exe}")
-        return 0
+        try:
+            dest = Path(args.dir) if args.dir else Path(_default_install_dir())
+            exe = perform_install(
+                install_dir=dest,
+                make_desktop=not args.no_shortcuts,
+                make_startmenu=not args.no_shortcuts,
+                register_uninstall=not args.no_shortcuts,
+            )
+            if args.launch and exe.exists():
+                subprocess.Popen([str(exe)], cwd=str(exe.parent))
+            return 0
+        except Exception as exc:
+            try:
+                (Path(args.dir or ".") / "install_error.log").write_text(str(exc), encoding="utf-8")
+            except Exception:
+                pass
+            return 1
 
     SetupWizardApp().run()
     return 0

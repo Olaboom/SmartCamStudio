@@ -62,6 +62,7 @@ def main() -> int:
     tray.show_requested.connect(_bring_to_front)
     tray.toggle_vcam_requested.connect(win.toggle_vcam_external)
     tray.toggle_autoframe_requested.connect(win.toggle_autoframe_external)
+    tray.check_update_requested.connect(win.open_update_dialog)
     tray.quit_requested.connect(lambda: (ipc_server.close(), win.request_quit(), app.quit()))
 
     win.show()
