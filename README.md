@@ -42,7 +42,7 @@ python -m venv .venv
 .\.venv\Scripts\pyinstaller --noconfirm --clean SmartCamStudio.spec
 .\.venv\Scripts\python packaging\build_setup.py
 ```
-生成的独立安装包位于 `release\SmartCamStudio_Setup_v2.1.2.exe`。
+生成的独立安装包位于 `release\SmartCamStudio_Setup_v2.1.3.exe`。
 
 ### 3. 在微信中使用
 

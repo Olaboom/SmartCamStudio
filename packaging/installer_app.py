@@ -6,20 +6,19 @@ Reads the ZIP payload appended directly to the end of its own .exe binary via
 from __future__ import annotations
 
 import argparse
-import ctypes
 import os
 from pathlib import Path
 import shutil
 import subprocess
 import sys
-import threading
-import tkinter as tk
-from tkinter import filedialog, messagebox, ttk
 import winreg
 import zipfile
 
-APP_NAME = "SmartCam Studio"
-APP_VERSION = "2.1.2"
+if not getattr(sys, "frozen", False):
+    sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
+
+from src.version import APP_NAME, APP_VERSION
+
 APP_EXE_NAME = "SmartCamStudio.exe"
 UNINSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\SmartCamStudio"
 
@@ -170,194 +169,6 @@ def perform_install(
     return target_exe
 
 
-class SetupWizardApp:
-    def __init__(self) -> None:
-        try:
-            ctypes.windll.shcore.SetProcessDpiAwareness(1)
-        except Exception:
-            pass
-
-        self.root = tk.Tk()
-        self.root.title(f"{APP_NAME} v{APP_VERSION} 安装向导")
-        self.root.geometry("580x400")
-        self.root.resizable(False, False)
-        self.root.configure(bg="#0E1013")
-
-        style = ttk.Style(self.root)
-        style.theme_use("clam")
-        style.configure(
-            "Amber.Horizontal.TProgressbar",
-            troughcolor="#1E222A",
-            background="#F59E0B",
-            bordercolor="#1E222A",
-            lightcolor="#F59E0B",
-            darkcolor="#D97706",
-            thickness=10,
-        )
-
-        # Header
-        hdr = tk.Frame(self.root, bg="#15181E", height=84)
-        hdr.pack(fill="x")
-        hdr.pack_propagate(False)
-        tk.Label(
-            hdr,
-            text=f"{APP_NAME}  v{APP_VERSION}",
-            fg="#F9FAFB",
-            bg="#15181E",
-            font=("Microsoft YaHei UI", 16, "bold"),
-        ).place(x=26, y=18)
-        tk.Label(
-            hdr,
-            text="AI 发丝级抠像 · 478点人像美颜 · 搞怪特效 · 1€ 满帧30FPS追踪",
-            fg="#9CA3AF",
-            bg="#15181E",
-            font=("Microsoft YaHei UI", 9),
-        ).place(x=28, y=52)
-
-        # Body
-        body = tk.Frame(self.root, bg="#0E1013", padx=28, pady=20)
-        body.pack(fill="both", expand=True)
-
-        tk.Label(body, text="安装目标路径（默认推荐 D 盘，零占 C 盘）：", fg="#E5E7EB", bg="#0E1013", font=("Microsoft YaHei UI", 10, "bold")).pack(anchor="w")
-
-        dir_row = tk.Frame(body, bg="#0E1013", pady=8)
-        dir_row.pack(fill="x")
-        self.var_dir = tk.StringVar(value=_default_install_dir())
-        self.entry_dir = tk.Entry(
-            dir_row,
-            textvariable=self.var_dir,
-            bg="#171A20",
-            fg="#F3F4F6",
-            insertbackground="#F59E0B",
-            relief="flat",
-            highlightthickness=1,
-            highlightbackground="#2E3441",
-            highlightcolor="#F59E0B",
-            font=("Consolas", 10),
-        )
-        self.entry_dir.pack(side="left", fill="x", expand=True, ipady=6, padx=(0, 8))
-
-        self.btn_browse = tk.Button(
-            dir_row,
-            text="浏览...",
-            command=self._browse,
-            bg="#20242D",
-            fg="#E5E7EB",
-            activebackground="#2C3240",
-            activeforeground="#FFFFFF",
-            relief="flat",
-            padx=14,
-            pady=4,
-            cursor="hand2",
-            font=("Microsoft YaHei UI", 9),
-        )
-        self.btn_browse.pack(side="right")
-
-        # Options
-        opts = tk.Frame(body, bg="#0E1013", pady=8)
-        opts.pack(fill="x")
-        self.var_desktop = tk.BooleanVar(value=True)
-        self.var_startmenu = tk.BooleanVar(value=True)
-        self.var_launch = tk.BooleanVar(value=True)
-
-        for text, var in [
-            ("在桌面创建快捷方式 (SmartCam Studio)", self.var_desktop),
-            ("添加到 Windows 开始菜单与卸载列表", self.var_startmenu),
-            ("安装完成后立即启动 SmartCam Studio", self.var_launch),
-        ]:
-            cb = tk.Checkbutton(
-                opts,
-                text=text,
-                variable=var,
-                bg="#0E1013",
-                fg="#D1D5DB",
-                selectcolor="#171A20",
-                activebackground="#0E1013",
-                activeforeground="#F9FAFB",
-                font=("Microsoft YaHei UI", 9),
-            )
-            cb.pack(anchor="w", pady=2)
-
-        # Progress
-        self.lbl_status = tk.Label(body, text="准备就绪，点击「立即安装」开始部署。", fg="#9CA3AF", bg="#0E1013", font=("Microsoft YaHei UI", 9))
-        self.lbl_status.pack(anchor="w", pady=(10, 4))
-        self.progress = ttk.Progressbar(body, style="Amber.Horizontal.TProgressbar", mode="determinate", maximum=100)
-        self.progress.pack(fill="x")
-
-        # Footer button
-        foot = tk.Frame(self.root, bg="#15181E", height=58)
-        foot.pack(fill="x", side="bottom")
-        foot.pack_propagate(False)
-
-        self.btn_install = tk.Button(
-            foot,
-            text="立即安装",
-            command=self._start_install,
-            bg="#D97706",
-            fg="#FFFFFF",
-            activebackground="#F59E0B",
-            activeforeground="#0E1013",
-            relief="flat",
-            padx=26,
-            pady=6,
-            cursor="hand2",
-            font=("Microsoft YaHei UI", 10, "bold"),
-        )
-        self.btn_install.pack(side="right", padx=24, pady=11)
-
-    def _browse(self) -> None:
-        chosen = filedialog.askdirectory(initialdir=self.var_dir.get(), title="选择安装文件夹")
-        if chosen:
-            p = Path(chosen)
-            if p.name.lower() != "smartcamstudio":
-                p = p / "SmartCamStudio"
-            self.var_dir.set(str(p))
-
-    def _start_install(self) -> None:
-        target = Path(self.var_dir.get().strip())
-        self.btn_install.config(state="disabled", text="正在安装...")
-        self.btn_browse.config(state="disabled")
-        self.entry_dir.config(state="disabled")
-
-        def _worker() -> None:
-            try:
-                def _on_prog(cur: int, tot: int, name: str) -> None:
-                    pct = int(cur * 100 / tot)
-                    short = Path(name).name
-                    self.root.after(0, lambda p=pct, s=short: (
-                        self.progress.config(value=p),
-                        self.lbl_status.config(text=f"正在释放文件 ({p}%): {s}"),
-                    ))
-
-                exe_out = perform_install(
-                    install_dir=target,
-                    make_desktop=self.var_desktop.get(),
-                    make_startmenu=self.var_startmenu.get(),
-                    register_uninstall=self.var_startmenu.get(),
-                    progress_cb=_on_prog,
-                )
-                self.root.after(0, lambda: self._on_done(exe_out))
-            except Exception as exc:
-                self.root.after(0, lambda e=str(exc): self._on_error(e))
-
-        threading.Thread(target=_worker, daemon=True).start()
-
-    def _on_done(self, exe_out: Path) -> None:
-        self.progress.config(value=100)
-        self.lbl_status.config(text=f"安装完成：{exe_out.parent}", fg="#10B981")
-        if self.var_launch.get() and exe_out.exists():
-            subprocess.Popen([str(exe_out)], cwd=str(exe_out.parent))
-        self.btn_install.config(state="normal", text="完成并关闭", bg="#059669", command=self.root.destroy)
-
-    def _on_error(self, err: str) -> None:
-        self.lbl_status.config(text=f"安装失败：{err}", fg="#EF4444")
-        self.btn_install.config(state="normal", text="重试安装")
-        messagebox.showerror("安装错误", err)
-
-    def run(self) -> None:
-        self.root.mainloop()
-
-
 def main() -> int:
     parser = argparse.ArgumentParser(add_help=False)
     parser.add_argument("--silent", action="store_true")
@@ -385,7 +196,9 @@ def main() -> int:
                 pass
             return 1
 
-    SetupWizardApp().run()
+    from installer_ui import SetupWizardApp
+
+    SetupWizardApp(_default_install_dir(), perform_install).run()
     return 0
 
 

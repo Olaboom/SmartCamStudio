@@ -51,6 +51,8 @@ def build_installer() -> Path:
         "--windowed",
         "--name", "installer_stub",
         "--icon", str(icon_file),
+        "--add-data", f"{icon_file}:.",
+        "--paths", str(ROOT),
         "--workpath", str(ROOT / "build" / "stub_work"),
         "--distpath", str(RELEASE_DIR),
         "--specpath", str(ROOT / "build"),
