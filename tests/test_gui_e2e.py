@@ -33,6 +33,7 @@ def run_gui_e2e() -> None:
             cfg.save()
 
             win = MainWindow(cfg)
+            assert win.btn_vcam.objectName() == "TallyOff", "ON AIR shown before the output opens"
             win.show()
 
             test_bgr = np.full((720, 1280, 3), (90, 105, 120), dtype=np.uint8)
@@ -52,6 +53,8 @@ def run_gui_e2e() -> None:
                 results["last_stats"] = stats
                 results["proc_ms_samples"].append(float(stats["proc_ms"]))
                 orig_cb(qimg, stats)
+                expected_tally = "TallyOn" if stats["vcam_active"] and win.cfg.virtual_cam_enabled else "TallyOff"
+                assert win.btn_vcam.objectName() == expected_tally
 
             win.processor.frame_ready.disconnect(win._on_frame_ready)
             win.processor.frame_ready.connect(wrapped_cb)

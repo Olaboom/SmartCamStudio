@@ -25,7 +25,7 @@
 
 ### 1. 环境准备
 - Windows 10 / 11（64-bit），Python 3.11+
-- 如需将画面推送给会议/直播软件，请确保系统已安装 **OBS Studio**（仅需其注册的 `OBS Virtual Camera` 驱动，运行时无需打开 OBS）
+- 仓库和安装包已内置 32/64 位 `OBS Virtual Camera` 驱动，启动时会检查并修复当前用户的摄像头注册。
 
 ```powershell
 git clone https://github.com/Olaboom/SmartCamStudio.git
@@ -36,13 +36,19 @@ python -m venv .venv
 .\.venv\Scripts\python main.py
 ```
 
-### 2. 打包独立单文件安装程序 (`SmartCamStudio_Setup_v2.0.exe`)
+### 2. 打包独立单文件安装程序
 ```powershell
 .\.venv\Scripts\pip install pyinstaller
 .\.venv\Scripts\pyinstaller --noconfirm --clean SmartCamStudio.spec
 .\.venv\Scripts\python packaging\build_setup.py
 ```
-生成的独立安装包位于 `release\SmartCamStudio_Setup_v2.0.exe`。
+生成的独立安装包位于 `release\SmartCamStudio_Setup_v2.1.2.exe`。
+
+### 3. 在微信中使用
+
+启动 SmartCam Studio，确认状态显示「虚拟摄像头运行中」，然后在微信的摄像头选择中选用 `OBS Virtual Camera`。
+首次安装或修复驱动后，如果微信列表未刷新，从微信托盘菜单退出并重新打开微信。
+绿色 ON AIR 状态仅在输出已成功开启时显示。等待画面或驱动注册失败会显示对应状态。
 
 ---
 

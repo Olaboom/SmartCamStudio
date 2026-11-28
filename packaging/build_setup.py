@@ -1,4 +1,4 @@
-"""Build single-file SmartCamStudio_Setup_v2.0.exe by combining a lightweight GUI stub + compressed app ZIP."""
+"""Build a single-file setup executable from a lightweight GUI stub and compressed app ZIP."""
 from __future__ import annotations
 
 import os
@@ -9,6 +9,10 @@ import sys
 import zipfile
 
 ROOT = Path(__file__).resolve().parent.parent
+sys.path.insert(0, str(ROOT))
+
+from src.version import APP_VERSION
+
 DIST_APP_DIR = ROOT / "dist" / "SmartCamStudio"
 RELEASE_DIR = ROOT / "release"
 TMP_DIR = Path(r"D:\Projects\.tmp")
@@ -60,8 +64,8 @@ def build_installer() -> Path:
     subprocess.run(cmd, check=True, env=env)
     stub_exe = RELEASE_DIR / "installer_stub.exe"
 
-    # 3. Concatenate stub_exe + payload_zip -> single SmartCamStudio_Setup_v2.1.1.exe
-    final_setup = RELEASE_DIR / "SmartCamStudio_Setup_v2.1.1.exe"
+    # 3. Concatenate stub_exe + payload_zip into a single versioned installer
+    final_setup = RELEASE_DIR / f"SmartCamStudio_Setup_v{APP_VERSION}.exe"
     print(f"[3/3] Assembling single-file installer -> {final_setup} ...")
     with final_setup.open("wb") as out_f:
         with stub_exe.open("rb") as s_f:

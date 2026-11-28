@@ -6,6 +6,7 @@ from PySide6.QtNetwork import QLocalServer, QLocalSocket
 from PySide6.QtWidgets import QApplication
 
 from scripts.download_models import ensure_assets
+from src.camera.virtual_out import ensure_virtualcam_driver_registered
 from src.config import AppConfig
 from src.ui.main_window import MainWindow
 from src.ui.tray import SystemTrayController
@@ -36,6 +37,8 @@ def main() -> int:
 
     if not getattr(sys, "frozen", False):
         ensure_assets()
+
+    ensure_virtualcam_driver_registered()
 
     QLocalServer.removeServer(IPC_SERVER_NAME)
     ipc_server = QLocalServer(app)

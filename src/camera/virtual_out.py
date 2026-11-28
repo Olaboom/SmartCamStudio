@@ -33,17 +33,45 @@ def _read_hkcr_dll(subkey_prefix: str) -> str:
     if sys.platform != "win32":
         return ""
     import winreg
-    key_path = f"{subkey_prefix}CLSID\\{OBS_VCAM_CLSID}\\InprocServer32"
+    view = winreg.KEY_WOW64_32KEY if subkey_prefix else winreg.KEY_WOW64_64KEY
+    key_path = f"CLSID\\{OBS_VCAM_CLSID}\\InprocServer32"
     try:
-        with winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, key_path, 0, winreg.KEY_READ) as k:
+        with winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, key_path, 0, winreg.KEY_READ | view) as k:
             val, _ = winreg.QueryValueEx(k, "")
             return str(val or "")
     except OSError:
         return ""
 
 
+def _registration_matches(dll_file: Path, view: int) -> bool:
+    """Check COM activation and camera enumeration entries in the same registry view."""
+    import winreg
+
+    if not dll_file.is_file():
+        return False
+    try:
+        clsid_key = f"CLSID\\{OBS_VCAM_CLSID}\\InprocServer32"
+        with winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, clsid_key, 0, winreg.KEY_READ | view) as key:
+            registered, _ = winreg.QueryValueEx(key, "")
+            threading_model, _ = winreg.QueryValueEx(key, "ThreadingModel")
+        inst_key = f"CLSID\\{DSHOW_VIDCAP_CAT}\\Instance\\{OBS_VCAM_CLSID}"
+        with winreg.OpenKey(winreg.HKEY_CLASSES_ROOT, inst_key, 0, winreg.KEY_READ | view) as key:
+            clsid, _ = winreg.QueryValueEx(key, "CLSID")
+            name, _ = winreg.QueryValueEx(key, "FriendlyName")
+            filter_data, _ = winreg.QueryValueEx(key, "FilterData")
+        return (
+            Path(registered) == dll_file
+            and threading_model == "Both"
+            and clsid == OBS_VCAM_CLSID
+            and name == "OBS Virtual Camera"
+            and filter_data == OBS_FILTER_DATA
+        )
+    except (OSError, TypeError, ValueError):
+        return False
+
+
 def ensure_virtualcam_driver_registered() -> bool:
-    """Verify both 64-bit and 32-bit OBS Virtual Camera DLLs exist; self-heal via HKCU if broken/missing."""
+    """Repair both COM and device-enumeration registrations without requiring elevation."""
     if sys.platform != "win32":
         return True
 
@@ -54,37 +82,42 @@ def ensure_virtualcam_driver_registered() -> bool:
 
     cur64 = _read_hkcr_dll("")
     cur32 = _read_hkcr_dll("WOW6432Node\\")
-    ok64 = bool(cur64 and Path(cur64).exists())
-    ok32 = bool(cur32 and Path(cur32).exists())
+    ok64 = bool(cur64 and _registration_matches(Path(cur64), winreg.KEY_WOW64_64KEY))
+    ok32 = bool(cur32 and _registration_matches(Path(cur32), winreg.KEY_WOW64_32KEY))
     if getattr(sys, "frozen", False) and dll64.exists():
         # Installed standalone build always binds to its own permanent _internal/drivers DLLs
-        if cur64 == str(dll64) and (not dll32.exists() or cur32 == str(dll32)):
+        if ok64 and ok32 and Path(cur64) == dll64 and (
+            not dll32.exists() or Path(cur32) == dll32
+        ):
             return True
     elif ok64 and ok32:
         return True
 
     if not dll64.exists():
-        return ok64
+        return ok64 and ok32
 
-    targets = [(r"Software\Classes", dll64)]
+    targets = [(winreg.KEY_WOW64_64KEY, dll64)]
     if dll32.exists():
-        targets.append((r"Software\Classes\WOW6432Node", dll32))
+        targets.append((winreg.KEY_WOW64_32KEY, dll32))
 
     try:
-        for base_prefix, dll_file in targets:
-            clsid_key = f"{base_prefix}\\CLSID\\{OBS_VCAM_CLSID}"
-            with winreg.CreateKey(winreg.HKEY_CURRENT_USER, clsid_key) as k:
+        for view, dll_file in targets:
+            access = winreg.KEY_WRITE | view
+            clsid_key = f"Software\\Classes\\CLSID\\{OBS_VCAM_CLSID}"
+            with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, clsid_key, 0, access) as k:
                 winreg.SetValueEx(k, "", 0, winreg.REG_SZ, "OBS Virtual Camera")
-            with winreg.CreateKey(winreg.HKEY_CURRENT_USER, f"{clsid_key}\\InprocServer32") as k:
+            with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, f"{clsid_key}\\InprocServer32", 0, access) as k:
                 winreg.SetValueEx(k, "", 0, winreg.REG_SZ, str(dll_file))
                 winreg.SetValueEx(k, "ThreadingModel", 0, winreg.REG_SZ, "Both")
 
-            inst_key = f"{base_prefix}\\CLSID\\{DSHOW_VIDCAP_CAT}\\Instance\\{OBS_VCAM_CLSID}"
-            with winreg.CreateKey(winreg.HKEY_CURRENT_USER, inst_key) as k:
+            inst_key = f"Software\\Classes\\CLSID\\{DSHOW_VIDCAP_CAT}\\Instance\\{OBS_VCAM_CLSID}"
+            with winreg.CreateKeyEx(winreg.HKEY_CURRENT_USER, inst_key, 0, access) as k:
                 winreg.SetValueEx(k, "FriendlyName", 0, winreg.REG_SZ, "OBS Virtual Camera")
                 winreg.SetValueEx(k, "CLSID", 0, winreg.REG_SZ, OBS_VCAM_CLSID)
                 winreg.SetValueEx(k, "FilterData", 0, winreg.REG_BINARY, OBS_FILTER_DATA)
-        return True
+        return all(_registration_matches(dll_file, view) for view, dll_file in targets) and (
+            dll32.exists() or ok32
+        )
     except OSError as exc:
         print(f"[VirtualCam] Self-heal registry failed: {exc}")
         return False
@@ -98,6 +131,7 @@ class VirtualCamOutput:
         self.status_text: str = "虚拟摄像头：未启用"
         self.active: bool = False
         self._shape: tuple[int, int] = (0, 0)
+        self._fps: int = 0
 
     def ensure_open(self, width: int, height: int, fps: int = 30) -> bool:
         if pyvirtualcam is None:
@@ -105,11 +139,13 @@ class VirtualCamOutput:
             self.active = False
             return False
 
-        if self._cam is not None and self._shape == (width, height):
+        if self._cam is not None and self._shape == (width, height) and self._fps == fps:
             return True
 
         self.close()
-        ensure_virtualcam_driver_registered()
+        if not ensure_virtualcam_driver_registered():
+            self.status_text = "虚拟摄像头未就绪：驱动注册失败，请检查安装目录中的 drivers 文件"
+            return False
 
         last_err = ""
         for backend in ("obs", None):
@@ -124,6 +160,7 @@ class VirtualCamOutput:
                     kwargs["backend"] = backend
                 self._cam = pyvirtualcam.Camera(**kwargs)
                 self._shape = (width, height)
+                self._fps = fps
                 self.active = True
                 self.status_text = f"虚拟摄像头运行中：{self._cam.device} ({width}x{height})"
                 return True
@@ -143,9 +180,8 @@ class VirtualCamOutput:
                 frame_bgr = np.ascontiguousarray(frame_bgr)
             self._cam.send(frame_bgr)
         except Exception as exc:
-            self.active = False
-            self.status_text = f"虚拟摄像头推送中断：{exc}"
             self.close()
+            self.status_text = f"虚拟摄像头推送中断：{exc}"
 
     def close(self) -> None:
         if self._cam is not None:
@@ -156,5 +192,6 @@ class VirtualCamOutput:
             self._cam = None
         self.active = False
         self._shape = (0, 0)
+        self._fps = 0
         if "不可用" not in self.status_text and "未就绪" not in self.status_text:
             self.status_text = "虚拟摄像头：已暂停"

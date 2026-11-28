@@ -227,6 +227,7 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(3500, self._run_silent_update_check)
 
     def _sync_cam_waiting_hint(self) -> None:
+        self._refresh_vcam_btn()
         if self.camera.last_error:
             self.preview.set_waiting_message(self.camera.last_error)
         else:
@@ -926,13 +927,19 @@ class MainWindow(QMainWindow):
             self.camera.start_device(self.cfg.camera_index, self.cfg.width, self.cfg.height)
             self.processor.reset_temporal_states()
 
-    def _refresh_vcam_btn(self) -> None:
-        if self.cfg.virtual_cam_enabled:
-            self.btn_vcam.setText("● ON AIR · 虚拟摄像头推流中")
-            self.btn_vcam.setObjectName("TallyOn")
+    def _refresh_vcam_btn(self, active: bool | None = None) -> None:
+        if active is None:
+            active = self.processor.vcam.active
+        if self.cfg.virtual_cam_enabled and active:
+            text, style = "● ON AIR · 虚拟摄像头推流中", "TallyOn"
+        elif self.cfg.virtual_cam_enabled:
+            text, style = "○ 虚拟摄像头等待画面 / 重连中", "TallyOff"
         else:
-            self.btn_vcam.setText("○ 开启虚拟摄像头推流")
-            self.btn_vcam.setObjectName("TallyOff")
+            text, style = "○ 开启虚拟摄像头推流", "TallyOff"
+        if self.btn_vcam.text() == text and self.btn_vcam.objectName() == style:
+            return
+        self.btn_vcam.setText(text)
+        self.btn_vcam.setObjectName(style)
         self.btn_vcam.style().unpolish(self.btn_vcam)
         self.btn_vcam.style().polish(self.btn_vcam)
 
@@ -1074,6 +1081,7 @@ class MainWindow(QMainWindow):
             self.lbl_gpu_sub.setText(gpu_sub)
 
         vcam_hint = stats["vcam_status"]
+        self._refresh_vcam_btn(active=stats["vcam_active"])
         if vcam_hint != self._last_vcam_hint:
             self._last_vcam_hint = vcam_hint
             self.lbl_vcam_hint.setText(vcam_hint)

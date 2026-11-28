@@ -91,7 +91,7 @@ class UsageGuideDialog(QDialog):
     def __init__(self, vcam_active: bool, parent: QWidget | None = None) -> None:
         super().__init__(parent)
         self.setWindowTitle("如何在其他软件中调用虚拟摄像头")
-        self.setFixedSize(540, 420)
+        self.setFixedSize(540, 520)
         self.setStyleSheet(DIALOG_QSS)
 
         lay = QVBoxLayout(self)
@@ -126,6 +126,9 @@ class UsageGuideDialog(QDialog):
             "• <b>微信 / QQ 视频通话</b>：设置 → 音视频通话 → 摄像头 → 选择 <code>OBS Virtual Camera</code><br>"
             "• <b>腾讯会议 / 飞书 / 钉钉 / Zoom</b>：开启视频箭头 `^` → 视频设置 → 选择 <code>OBS Virtual Camera</code><br>"
             "• <b>Discord / 浏览器 (Chrome / Edge)</b>：语音和视频设置 / 网站相机权限 → 选择 <code>OBS Virtual Camera</code><br><br>"
+            "<b>微信未显示摄像头或提示无法打开时</b><br>"
+            "先确认 SmartCam 状态为「虚拟摄像头运行中」。首次安装或修复驱动后，"
+            "从微信托盘菜单退出，再重新打开微信并选择 <code>OBS Virtual Camera</code>。<br><br>"
             "<span style='color:#9CA3AF;'>提示：千万不要在其他软件里选回 <code>Integrated Camera</code>（那是未经处理的物理原相机），"
             "否则还会跟本软件抢占物理摄像头。</span>"
         )

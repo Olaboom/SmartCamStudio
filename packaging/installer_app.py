@@ -19,7 +19,7 @@ import winreg
 import zipfile
 
 APP_NAME = "SmartCam Studio"
-APP_VERSION = "2.1.1"
+APP_VERSION = "2.1.2"
 APP_EXE_NAME = "SmartCamStudio.exe"
 UNINSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\SmartCamStudio"
 
