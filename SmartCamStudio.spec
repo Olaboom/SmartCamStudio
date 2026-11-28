@@ -12,6 +12,7 @@ a = Analysis(
     datas=[
         ("models", "models"),
         ("presets", "presets"),
+        ("drivers", "drivers"),
     ] + vcam_datas,
     hiddenimports=[
         "comtypes",

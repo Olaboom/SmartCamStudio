@@ -60,8 +60,8 @@ def build_installer() -> Path:
     subprocess.run(cmd, check=True, env=env)
     stub_exe = RELEASE_DIR / "installer_stub.exe"
 
-    # 3. Concatenate stub_exe + payload_zip -> single SmartCamStudio_Setup_v2.1.0.exe
-    final_setup = RELEASE_DIR / "SmartCamStudio_Setup_v2.1.0.exe"
+    # 3. Concatenate stub_exe + payload_zip -> single SmartCamStudio_Setup_v2.1.1.exe
+    final_setup = RELEASE_DIR / "SmartCamStudio_Setup_v2.1.1.exe"
     print(f"[3/3] Assembling single-file installer -> {final_setup} ...")
     with final_setup.open("wb") as out_f:
         with stub_exe.open("rb") as s_f:

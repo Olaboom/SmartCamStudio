@@ -18,10 +18,12 @@ if getattr(sys, "frozen", False):
         ROOT_DIR.mkdir(parents=True, exist_ok=True)
     MODELS_DIR = BUNDLE_DIR / "models" if (BUNDLE_DIR / "models").exists() else EXE_DIR / "models"
     PRESETS_DIR = BUNDLE_DIR / "presets" if (BUNDLE_DIR / "presets").exists() else EXE_DIR / "presets"
+    DRIVERS_DIR = BUNDLE_DIR / "drivers" if (BUNDLE_DIR / "drivers").exists() else EXE_DIR / "drivers"
 else:
     ROOT_DIR = Path(__file__).resolve().parent.parent
     MODELS_DIR = ROOT_DIR / "models"
     PRESETS_DIR = ROOT_DIR / "presets"
+    DRIVERS_DIR = ROOT_DIR / "drivers"
 
 CONFIG_PATH = ROOT_DIR / "config.json"
 
