@@ -144,7 +144,15 @@ class PreviewWidget(QWidget):
             fps = self._stats.get("fps", 0.0)
             ms = self._stats.get("proc_ms", 0.0)
             zoom = self._stats.get("zoom", 1.0)
-            af_str = f"1€ AF {zoom:.2f}x" if self._af_enabled else "AF OFF"
+            af_state = self._stats.get("af_state", "locked")
+            if not self._af_enabled:
+                af_str = "AF OFF"
+            elif af_state == "reframing":
+                af_str = f"对焦中 {zoom:.2f}x"
+            elif af_state == "settling":
+                af_str = f"待稳 {zoom:.2f}x"
+            else:
+                af_str = f"定格 {zoom:.2f}x"
             b_str = " · 美颜" if self._stats.get("beauty_on", False) else ""
             tele = f"{fps:.0f} FPS   {ms:.1f}ms   {af_str}{b_str}"
             f_mono = QFont("Consolas", 9)

@@ -60,12 +60,14 @@ class AppConfig:
     funny_mode: str = "none"          # "none" | "big_head" | "alien" | "clown_nose" | "wide_mouth" | "pinch_face" | "swirl" | "wave_mirror" | "toon_pop"
     funny_intensity: int = 65         # 10 .. 100
 
-    # Auto-Framing (1€ Filter + Landmark Head Tracking)
+    # Auto-Framing (Tripod Settle-then-Lock Head Tracking)
     auto_frame_enabled: bool = True
     target_face_ratio: float = 0.36   # 0.20 .. 0.55
     max_zoom: float = 2.2             # 1.2 .. 3.0
-    tracking_smoothness: float = 0.16 # 0.04 (cinematic) .. 0.35 (snappy)
-    lead_room_enabled: bool = True    # 3D head-yaw gaze lead-room framing
+    settle_delay: float = 0.50        # 0.15 .. 1.50s (wait until head is steady for N sec before reframing)
+    deadzone_size: float = 0.10       # 0.04 .. 0.20  (10% comfort safe-zone: zero camera movement inside)
+    tracking_smoothness: float = 0.16 # 0.04 (slow cinema glide) .. 0.35 (quick reframe)
+    lead_room_enabled: bool = False   # Off by default so glancing left/right never sways the tripod
     show_face_box: bool = False       # Preview-only debug overlay
 
     # Background Replacement

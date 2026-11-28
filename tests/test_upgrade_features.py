@@ -223,7 +223,14 @@ def test_face_mesh_lock_and_hysteresis() -> None:
 
 
 def test_auto_framer_pan_occlusion_and_leadroom() -> None:
-    cfg = AppConfig(auto_frame_enabled=True, lead_room_enabled=True, tracking_smoothness=0.20, target_face_ratio=0.36)
+    cfg = AppConfig(
+        auto_frame_enabled=True,
+        lead_room_enabled=True,
+        tracking_smoothness=0.25,
+        target_face_ratio=0.36,
+        settle_delay=0.30,
+        deadzone_size=0.09,
+    )
     framer = AutoFramer(MODELS_DIR / "face_detection_yunet_2023mar.onnx")
     h, w = 720, 1280
     grad = np.tile(np.linspace(0, 255, w, dtype=np.uint8)[None, :], (h, 1))
@@ -238,14 +245,32 @@ def test_auto_framer_pan_occlusion_and_leadroom() -> None:
     diff_sub = float(np.abs(f1.astype(np.float32) - f0.astype(np.float32)).mean())
     assert 0.01 < diff_sub < 1.5
 
-    # 2. Laptop-distance off-center pan headroom (head_scale=285px > 0.36*720 must STILL zoom & pan toward center!)
+    # 2. Initial laptop-distance off-center acquisition + 0.000 px Tripod Lock on posture micro-sway
     framer_desk = AutoFramer(MODELS_DIR / "face_detection_yunet_2023mar.onnx")
     obs_offcenter = _make_synthetic_observation(w, h, cx=320.0, cy=360.0, scale=285.0)
-    for _ in range(30):
+    for _ in range(25):
         _, f_obs = framer_desk.process_tracked(frame, cfg, obs_offcenter)
-    assert f_obs is not None and f_obs.head_center[0] > 405.0 and framer_desk._cur_zoom > 1.20, (
-        f"Close laptop-distance off-center head failed to pan: cx={f_obs.head_center[0] if f_obs else None}, z={framer_desk._cur_zoom}"
-    )
+    assert f_obs is not None and f_obs.head_center[0] > 405.0 and framer_desk._cur_zoom > 1.20
+    assert framer_desk.state_mode == "locked"
+
+    # Inside +/-9% comfort safe-zone (e.g. swaying 320 -> 395 px), camera must stay 100% FROZEN (0.0000 delta!)
+    locked_cx, locked_z = framer_desk._cur_cx, framer_desk._cur_zoom
+    for sway_x in (345.0, 385.0, 300.0, 360.0):
+        obs_sway = _make_synthetic_observation(w, h, cx=sway_x, cy=365.0, scale=285.0)
+        framer_desk.process_tracked(frame, cfg, obs_sway)
+        assert framer_desk._cur_cx == locked_cx and framer_desk._cur_zoom == locked_z, "Camera swayed inside safe-zone!"
+
+    # Moving continuously across desk (320 -> 920 px over 10 frames): camera MUST NOT move while still moving!
+    for step_x in np.linspace(450.0, 920.0, 10):
+        obs_moving = _make_synthetic_observation(w, h, cx=float(step_x), cy=360.0, scale=260.0)
+        framer_desk.process_tracked(frame, cfg, obs_moving)
+    assert framer_desk._cur_cx == locked_cx, "Camera chased moving head before it settled!"
+
+    # Once head SETTLES still at x=920 for settle_delay (12 frames @ 1/30s = 0.40s > 0.30s), it glides smoothly & re-locks!
+    obs_settled = _make_synthetic_observation(w, h, cx=920.0, cy=360.0, scale=260.0)
+    for _ in range(30):
+        framer_desk.process_tracked(frame, cfg, obs_settled)
+    assert framer_desk._cur_cx > 0.65 and framer_desk.state_mode == "locked", "Failed to reframe after settling!"
 
     # 3. Temporary hand/cup occlusion must NOT cause zoom lurch
     framer_occ = AutoFramer(MODELS_DIR / "face_detection_yunet_2023mar.onnx")
@@ -255,18 +280,16 @@ def test_auto_framer_pan_occlusion_and_leadroom() -> None:
     z_pre = framer_occ._anchor_zoom
     for _ in range(5):
         framer_occ.process_tracked(frame, cfg, None)
-    assert abs(framer_occ._anchor_zoom - z_pre) < 1e-6, (
-        f"Occlusion caused sudden anchor zoom lurch: {z_pre:.3f} -> {framer_occ._anchor_zoom:.3f}"
-    )
+    assert abs(framer_occ._anchor_zoom - z_pre) < 1e-6
 
-    # 4. Lead-Room gaze yaw offset & corner clamp safety
+    # 4. Optional Lead-Room gaze yaw on initial acquisition & corner clamp safety
     obs_left = _make_synthetic_observation(cx=640.0, cy=360.0)
     obs_left.yaw = -0.8
     obs_right = _make_synthetic_observation(cx=640.0, cy=360.0)
     obs_right.yaw = +0.8
     framer_l = AutoFramer(MODELS_DIR / "face_detection_yunet_2023mar.onnx")
     framer_r = AutoFramer(MODELS_DIR / "face_detection_yunet_2023mar.onnx")
-    for _ in range(15):
+    for _ in range(20):
         framer_l.process_tracked(frame, cfg, obs_left)
         framer_r.process_tracked(frame, cfg, obs_right)
     assert framer_r._cur_cx > framer_l._cur_cx + 0.03
@@ -275,7 +298,7 @@ def test_auto_framer_pan_occlusion_and_leadroom() -> None:
     cfg.max_zoom = 3.0
     out_corner, _ = framer_l.process_tracked(frame, cfg, obs_corner)
     assert out_corner.shape == (h, w, 3)
-    print("[PASS] AutoFramer (sub-pixel warp, laptop-distance pan, zero occlusion lurch, yaw Lead-Room) OK")
+    print("[PASS] AutoFramer (0-px tripod lock, no mid-motion sway, settle-then-glide, occlusion safety) OK")
 
 
 def test_beauty_engine_and_empty_room_safety() -> None:

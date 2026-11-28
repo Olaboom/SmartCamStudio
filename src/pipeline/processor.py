@@ -238,6 +238,7 @@ class VideoProcessor(QThread):
                 "vcam_active": self.vcam.active,
                 "vcam_status": self.vcam.status_text,
                 "zoom": self.auto_framer._cur_zoom,
+                "af_state": self.auto_framer.state_mode,
                 "cam_warning": cam_warning,
                 "beauty_on": beauty_active,
                 "funny_mode": self.cfg.funny_mode,

@@ -358,7 +358,7 @@ class MainWindow(QMainWindow):
                 ("bg", "背景"),
                 ("beauty", "AI 美颜"),
                 ("funny", "搞怪特效"),
-                ("af", "1€ 追踪"),
+                ("af", "定格跟焦"),
                 ("color", "调色"),
             ],
             active_key="beauty",
@@ -638,17 +638,39 @@ class MainWindow(QMainWindow):
         c_lay.setSpacing(14)
 
         self.sw_af_master = SwitchRow(
-            "1€ 智能头部追踪跟焦",
-            "采用开源 1€ 自适应速度滤波 + 颅骨刚性锚点 + 亚像素无阶梯变焦，静止零微抖、大幅移动低延迟且张嘴不闪烁",
+            "三脚架驻留定格跟焦",
+            "日常说话、转头、微动时画面 100% 锁定不动；仅当你大幅换位且头部停稳后，才平滑推镜一次并重新定格",
             checked=self.cfg.auto_frame_enabled,
             accent="#F59E0B",
         )
         self.sw_af_master.toggled.connect(self._set_autoframe)
         c_lay.addWidget(self.sw_af_master)
 
+        sl_settle = LabeledSlider(
+            "头部停稳触发延时（越长越不轻易动）",
+            15,
+            150,
+            int(round(self.cfg.settle_delay * 100)),
+            50,
+            lambda v: f"{v / 100.0:.2f}s",
+        )
+        sl_settle.valueChanged.connect(lambda v: self._update_cfg("settle_delay", v / 100.0))
+        c_lay.addWidget(sl_settle)
+
+        sl_dz = LabeledSlider(
+            "防晃静止安全区（区间内 0 像素绝对定格）",
+            4,
+            20,
+            int(round(self.cfg.deadzone_size * 100)),
+            10,
+            lambda v: f"±{v}%",
+        )
+        sl_dz.valueChanged.connect(lambda v: self._update_cfg("deadzone_size", v / 100.0))
+        c_lay.addWidget(sl_dz)
+
         self.sw_lead_room = SwitchRow(
             "3D 视线留白构图 (Lead-Room)",
-            "实时解算头部左右偏航角，转头时在视线前方自动预留电影感呼吸空间",
+            "重构图时在视线前方预留空间（默认关闭，防止左右看屏幕时触发聚焦）",
             checked=self.cfg.lead_room_enabled,
             accent="#F59E0B",
         )
@@ -678,7 +700,7 @@ class MainWindow(QMainWindow):
         c_lay.addWidget(sl_zoom)
 
         sl_smooth = LabeledSlider(
-            "1€ 云台响应速度（左稳重 · 右灵动）",
+            "单次运镜平滑速度（左慢稳 · 右轻快）",
             4,
             35,
             int(round(self.cfg.tracking_smoothness * 100)),
@@ -906,10 +928,10 @@ class MainWindow(QMainWindow):
 
     def _refresh_af_pill(self) -> None:
         if self.cfg.auto_frame_enabled:
-            self.btn_af_pill.setText("1€ 跟焦：已锁定")
+            self.btn_af_pill.setText("定格跟焦：开启")
             self.btn_af_pill.setObjectName("AmberPill")
         else:
-            self.btn_af_pill.setText("1€ 跟焦：已关闭")
+            self.btn_af_pill.setText("定格跟焦：关闭")
             self.btn_af_pill.setObjectName("")
         self.btn_af_pill.style().unpolish(self.btn_af_pill)
         self.btn_af_pill.style().polish(self.btn_af_pill)
