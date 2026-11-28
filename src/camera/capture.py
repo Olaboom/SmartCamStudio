@@ -148,10 +148,10 @@ class QtCameraCapture(QObject):
         self._fps_watchdog.timeout.connect(self._check_hardware_fps)
 
     def _on_auto_retry(self) -> None:
-        if self._frame_seq == 0 and self.last_error:
+        if self._latest_vf is None and self.last_error:
             idx, tw, th = self._target_args
             self.start_device(idx, tw, th)
-        elif self._frame_seq > 0:
+        elif self._latest_vf is not None:
             self._retry_timer.stop()
 
     def start_device(self, device_index: int = 0, target_w: int = 1280, target_h: int = 720) -> bool:
@@ -223,7 +223,7 @@ class QtCameraCapture(QObject):
 
     def apply_fps_lock(self, enabled: bool, force_shutter_cap: bool = False) -> None:
         self.lock_full_fps = bool(enabled)
-        if not self.device_name or self.device_name in ("未连接", "未检测到摄像头"):
+        if self._camera is None:
             return
         if self.lock_full_fps:
             keep_full_frame_rate(self.device_name, target_fps=30, force_manual_shutter=force_shutter_cap)
@@ -250,6 +250,8 @@ class QtCameraCapture(QObject):
         self._last_guard_seq = cur_seq
 
     def _on_cam_error(self, _err, err_str: str) -> None:
+        if self._camera is None or self.sender() is not self._camera:
+            return
         if "MFT" in err_str or "硬件资源" in err_str:
             self.last_error = "摄像头暂未就绪：请确认未被其他软件独占，并检查笔记本侧面电控开关 / Fn+F10 摄像头键（自动重连中...）"
         else:
@@ -309,3 +311,7 @@ class QtCameraCapture(QObject):
             self._camera.deleteLater()
             self._camera = None
             self._active_dev_id = b""
+        with self._lock:
+            self._latest_vf = None
+            self._latest_bgr = None
+            self._converted_seq = -1

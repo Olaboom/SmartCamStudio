@@ -28,7 +28,14 @@ class PreviewWidget(QWidget):
         self._stats: dict = {}
         self._compare_mode: bool = False
         self._af_enabled: bool = True
-        self._waiting_msg: str = "正在连接镜头与 GPU 引擎..."
+        self._waiting_msg: str = "摄像头已关闭"
+
+    def clear_frame(self) -> None:
+        self._image = None
+        self._stats = {}
+        self._compare_mode = False
+        self._waiting_msg = "摄像头已关闭"
+        self.update()
 
     def set_waiting_message(self, msg: str) -> None:
         if msg != self._waiting_msg:
@@ -100,7 +107,7 @@ class PreviewWidget(QWidget):
 
         # Top-Left Tally Badge (ON AIR / STANDBY)
         vcam_on = bool(self._stats.get("vcam_active", False))
-        tally_text = "ON AIR · OBS Virtual Camera" if vcam_on else "STANDBY · 仅本地监看"
+        tally_text = "ON AIR · OBS Virtual Camera" if vcam_on else "STANDBY"
         f_badge = QFont("Segoe UI", 9)
         f_badge.setBold(True)
         painter.setFont(f_badge)

@@ -8,31 +8,35 @@ from PySide6.QtWidgets import QApplication
 from scripts.download_models import ensure_assets
 from src.camera.virtual_out import ensure_virtualcam_driver_registered
 from src.config import AppConfig
+from src.startup import STARTUP_FLAG
 from src.ui.main_window import MainWindow
 from src.ui.tray import SystemTrayController
 
 IPC_SERVER_NAME = "SmartCamStudio_SingleInstance_v2"
 
 
-def _notify_existing_instance() -> bool:
+def _notify_existing_instance(show: bool = True) -> bool:
     """If an instance is already running in tray/background, wake its window and return True."""
     sock = QLocalSocket()
     sock.connectToServer(IPC_SERVER_NAME)
     if sock.waitForConnected(250):
-        sock.write(b"SHOW")
-        sock.flush()
-        sock.waitForBytesWritten(250)
+        if show:
+            sock.write(b"SHOW")
+            sock.flush()
+            if sock.bytesToWrite():
+                sock.waitForBytesWritten(250)
         sock.disconnectFromServer()
         return True
     return False
 
 
 def main() -> int:
+    at_startup = STARTUP_FLAG in sys.argv[1:]
     app = QApplication(sys.argv)
     app.setApplicationName("SmartCam Studio")
     app.setQuitOnLastWindowClosed(False)
 
-    if _notify_existing_instance():
+    if _notify_existing_instance(show=not at_startup):
         return 0
 
     if not getattr(sys, "frozen", False):
@@ -55,8 +59,8 @@ def main() -> int:
     def _on_ipc_conn() -> None:
         conn = ipc_server.nextPendingConnection()
         if conn is not None:
-            conn.waitForReadyRead(100)
-            _bring_to_front()
+            if conn.bytesAvailable() or conn.waitForReadyRead(100):
+                _bring_to_front()
             conn.close()
 
     ipc_server.newConnection.connect(_on_ipc_conn)
@@ -68,7 +72,8 @@ def main() -> int:
     tray.check_update_requested.connect(win.open_update_dialog)
     tray.quit_requested.connect(lambda: (ipc_server.close(), win.request_quit(), app.quit()))
 
-    win.show()
+    if not at_startup or not tray.tray.isSystemTrayAvailable():
+        win.show()
     return app.exec()
 
 

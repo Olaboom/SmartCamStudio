@@ -18,6 +18,7 @@ if not getattr(sys, "frozen", False):
     sys.path.insert(0, str(Path(__file__).resolve().parent.parent))
 
 from src.version import APP_NAME, APP_VERSION
+from src.startup import RUN_KEY, RUN_NAME
 
 APP_EXE_NAME = "SmartCamStudio.exe"
 UNINSTALL_KEY = r"Software\Microsoft\Windows\CurrentVersion\Uninstall\SmartCamStudio"
@@ -80,6 +81,7 @@ taskkill /F /IM "{APP_EXE_NAME}" >nul 2>&1
 del /F /Q "{desk_lnk}" >nul 2>&1
 rmdir /S /Q "{start_dir}" >nul 2>&1
 reg delete "HKCU\\{UNINSTALL_KEY}" /f >nul 2>&1
+reg delete "HKCU\\{RUN_KEY}" /v "{RUN_NAME}" /f >nul 2>&1
 start "" /b cmd /c "ping 127.0.0.1 -n 2 >nul & rmdir /S /Q \"{install_dir}\""
 exit
 """

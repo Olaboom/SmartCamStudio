@@ -105,7 +105,7 @@ class UsageGuideDialog(QDialog):
         status_txt = (
             "● 当前状态：虚拟摄像头正在推流（名称：OBS Virtual Camera），可直接选用！"
             if vcam_active
-            else "○ 当前状态：虚拟摄像头未开启推流，请先点击主界面右上角按钮开启「ON AIR 推流」！"
+            else "○ 当前状态：未推流。先点击「开启摄像头」，再确认虚拟摄像头输出已开启。"
         )
         status_col = "#10B981" if vcam_active else "#F59E0B"
         lbl_st = QLabel(status_txt)
@@ -121,7 +121,7 @@ class UsageGuideDialog(QDialog):
 
         steps_html = (
             "<b>第一步：保持本软件开启或最小化在后台</b><br>"
-            "点击右上角关闭按钮 <code>×</code> 会自动最小化到右下角系统托盘，持续在后台提供虚拟画面。<br><br>"
+            "最小化窗口时可以继续输出；点击关闭按钮 <code>×</code> 会停止收音和拍摄。<br><br>"
             "<b>第二步：在目标软件中将摄像头切换为 <span style='color:#F59E0B;'>OBS Virtual Camera</span></b><br>"
             "• <b>微信 / QQ 视频通话</b>：设置 → 音视频通话 → 摄像头 → 选择 <code>OBS Virtual Camera</code><br>"
             "• <b>腾讯会议 / 飞书 / 钉钉 / Zoom</b>：开启视频箭头 `^` → 视频设置 → 选择 <code>OBS Virtual Camera</code><br>"

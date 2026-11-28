@@ -1,19 +1,22 @@
 # -*- mode: python ; coding: utf-8 -*-
-from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs
+from importlib.metadata import distribution
+from PyInstaller.utils.hooks import collect_data_files, collect_dynamic_libs, copy_metadata
 
 ort_bins = collect_dynamic_libs("onnxruntime")
 vcam_bins = collect_dynamic_libs("pyvirtualcam")
 vcam_datas = collect_data_files("pyvirtualcam")
+rnnoise_dll = distribution("pyrnnoise").locate_file("pyrnnoise/rnnoise.dll")
 
 a = Analysis(
     ["main.py"],
-    pathex=["D:\\Projects\\SmartCamStudio"],
-    binaries=ort_bins + vcam_bins,
+    pathex=[SPECPATH],
+    binaries=ort_bins + vcam_bins + [(str(rnnoise_dll), "pyrnnoise")],
     datas=[
         ("models", "models"),
         ("presets", "presets"),
         ("drivers", "drivers"),
-    ] + vcam_datas,
+        ("licenses", "licenses"),
+    ] + vcam_datas + copy_metadata("pyrnnoise") + copy_metadata("sounddevice"),
     hiddenimports=[
         "comtypes",
         "comtypes.client",
@@ -22,6 +25,7 @@ a = Analysis(
         "pyvirtualcam",
         "PySide6.QtMultimedia",
         "PySide6.QtNetwork",
+        "_sounddevice_data",
     ],
     hookspath=[],
     hooksconfig={},

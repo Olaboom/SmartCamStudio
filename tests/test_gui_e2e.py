@@ -4,6 +4,7 @@ from __future__ import annotations
 import sys
 import tempfile
 from pathlib import Path
+from unittest.mock import patch
 import cv2
 import numpy as np
 from PySide6.QtCore import QTimer
@@ -34,6 +35,9 @@ def run_gui_e2e() -> None:
 
             win = MainWindow(cfg)
             assert win.btn_vcam.objectName() == "TallyOff", "ON AIR shown before the output opens"
+            assert not win.processor.isRunning(), "Camera processing started before user confirmation"
+            with patch.object(win.camera, "start_device", return_value=False):
+                win.btn_camera.click()
             win.show()
 
             test_bgr = np.full((720, 1280, 3), (90, 105, 120), dtype=np.uint8)
@@ -92,11 +96,15 @@ def run_gui_e2e() -> None:
             QTimer.singleShot(1200, lambda: win._activate_funny_mode("clown_nose"))
             QTimer.singleShot(1450, lambda: win._activate_funny_mode("wave_mirror"))
             QTimer.singleShot(1700, lambda: (win._activate_funny_mode("toon_pop"), win._on_mirror_toggled(False)))
-            QTimer.singleShot(1950, lambda: (win._on_mirror_toggled(True), win.combo_res.setCurrentIndex(1)))  # 1080p
+            def select_test_resolution(index: int) -> None:
+                with patch.object(win.camera, "start_device", return_value=False):
+                    win.combo_res.setCurrentIndex(index)
+
+            QTimer.singleShot(1950, lambda: (win._on_mirror_toggled(True), select_test_resolution(1)))  # 1080p
             QTimer.singleShot(
                 2300,
                 lambda: (
-                    win.combo_res.setCurrentIndex(0),  # back to 720p
+                    select_test_resolution(0),  # back to 720p
                     win._activate_funny_mode("none"),
                     win._apply_beauty_preset("natural"),
                     win.nav_bar._select("af"),

@@ -30,7 +30,6 @@ class VideoProcessor(QThread):
         super().__init__()
         self.cfg = cfg
         self.camera_source = camera_source
-        self._running = False
         self.compare_raw = False
         self.preview_visible = True
         self._ui_frame_inflight = False
@@ -63,7 +62,7 @@ class VideoProcessor(QThread):
         self._pending_mesh_reset = True
 
     def stop(self) -> None:
-        self._running = False
+        self.requestInterruption()
         self.wait(2500)
 
     def _compute_work_size(self, raw_w: int, raw_h: int) -> tuple[int, int]:
@@ -100,14 +99,16 @@ class VideoProcessor(QThread):
         return need_det, need_lmk, beauty_active
 
     def run(self) -> None:
-        self._running = True
         fps_ema = float(self.cfg.fps)
         last_tick = time.perf_counter()
         t_origin = last_tick
         last_seq = -1
         black_streak = 0
 
-        while self._running:
+        while not self.isInterruptionRequested():
+            if not self.cfg.virtual_cam_enabled and self.vcam.active:
+                self.vcam.close()
+
             if self._pending_full_reset:
                 self._pending_full_reset = False
                 self._pending_mesh_reset = False
@@ -187,6 +188,8 @@ class VideoProcessor(QThread):
                 stage_out = self.funny_fx.apply_post_scene(composed, self.cfg, loop_start - t_origin)
 
             # 8. Output to OBS Virtual Camera (upscaling cleanly at final step if 1080p VCam requested)
+            if self.isInterruptionRequested():
+                break
             if (work_w, work_h) != (self.cfg.width, self.cfg.height):
                 final_vcam = cv2.resize(stage_out, (self.cfg.width, self.cfg.height), interpolation=cv2.INTER_LINEAR)
             else:

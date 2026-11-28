@@ -39,6 +39,10 @@ class AppConfig:
     mirror: bool = True
     virtual_cam_enabled: bool = True
 
+    # Microphone preferences only; capture never persists across app launches.
+    mic_input: str = ""
+    mic_denoise: bool = True
+
     # Camera Optimization (Enhancer)
     brightness: int = 0          # -50 .. +50
     contrast: int = 0            # -50 .. +50

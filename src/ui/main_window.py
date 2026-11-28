@@ -15,6 +15,7 @@ from PySide6.QtWidgets import (
     QMainWindow,
     QPushButton,
     QScrollArea,
+    QSizePolicy,
     QStackedWidget,
     QVBoxLayout,
     QWidget,
@@ -23,6 +24,7 @@ from PySide6.QtWidgets import (
 from src.camera.capture import QtCameraCapture, list_physical_cameras
 from src.config import PRESETS_DIR, AppConfig
 from src.pipeline.processor import VideoProcessor
+from src.ui.microphone import MicrophoneBar
 from src.ui.preview_widget import PreviewWidget
 from src.ui.tray import create_camera_icon
 from src.ui.update_dialog import UpdateDialog, UsageGuideDialog
@@ -121,6 +123,15 @@ QPushButton#RosePill {
     border: 1px solid #EC4899;
     color: #F9A8D4;
 }
+QPushButton#MicOverdrive:checked {
+    background-color: #311626;
+    border-color: #EC4899;
+    color: #F9A8D4;
+}
+QPushButton#MicOverdrive:disabled {
+    color: #808895;
+    background-color: #191D24;
+}
 QComboBox {
     background-color: #1E222A;
     border: 1px solid #2E3441;
@@ -187,6 +198,7 @@ class MainWindow(QMainWindow):
         super().__init__()
         self.cfg = cfg
         self._force_quit = False
+        self._camera_enabled = False
         self._enhancer_sliders: dict[str, LabeledSlider] = {}
         self._beauty_sliders: dict[str, LabeledSlider] = {}
         self._tiles: list[tuple[str, str, BackdropTile]] = []
@@ -209,13 +221,11 @@ class MainWindow(QMainWindow):
 
         self.camera = QtCameraCapture(self)
         self.camera.lock_full_fps = self.cfg.lock_full_fps
-        self.camera.start_device(self.cfg.camera_index, self.cfg.width, self.cfg.height)
 
         self.processor = VideoProcessor(self.cfg, self.camera)
         self.processor.frame_ready.connect(self._on_frame_ready)
 
         self._build_ui()
-        self.processor.start()
 
         # Sync camera status message onto PreviewWidget while awaiting initial hardware frame
         self._cam_watch = QTimer(self)
@@ -227,6 +237,8 @@ class MainWindow(QMainWindow):
         QTimer.singleShot(3500, self._run_silent_update_check)
 
     def _sync_cam_waiting_hint(self) -> None:
+        if not self._camera_enabled:
+            return
         self._refresh_vcam_btn()
         if self.camera.last_error:
             self.preview.set_waiting_message(self.camera.last_error)
@@ -247,37 +259,44 @@ class MainWindow(QMainWindow):
         # ── 1. Precision Header Bar ──────────────────────────────────────────
         header = QFrame()
         header.setObjectName("HeaderBar")
-        h_lay = QHBoxLayout(header)
-        h_lay.setContentsMargins(22, 12, 22, 12)
+        header_lay = QVBoxLayout(header)
+        header_lay.setContentsMargins(22, 10, 22, 10)
+        header_lay.setSpacing(8)
+        brand_row = QHBoxLayout()
+        brand_row.setSpacing(10)
+        header_lay.addLayout(brand_row)
+        h_lay = QHBoxLayout()
         h_lay.setSpacing(14)
+        header_lay.addLayout(h_lay)
 
         brand_col = QVBoxLayout()
         brand_col.setSpacing(1)
         lbl_brand = QLabel(f"SmartCam Studio  v{APP_VERSION}")
-        lbl_brand.setStyleSheet("font-size:16px; font-weight:700; color:#F9FAFB; letter-spacing:0.3px;")
-        self.lbl_gpu_sub = QLabel("Optical Engine · 478-Pt FaceMesh & RTX Ready")
+        lbl_brand.setStyleSheet("font-size:16px; font-weight:700; color:#F9FAFB;")
+        self.lbl_gpu_sub = QLabel("摄像头已关闭")
+        self.lbl_gpu_sub.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.lbl_gpu_sub.setStyleSheet("font-size:11px; color:#8B93A4;")
         brand_col.addWidget(lbl_brand)
         brand_col.addWidget(self.lbl_gpu_sub)
-        h_lay.addLayout(brand_col)
+        brand_row.addLayout(brand_col, stretch=1)
 
         self.btn_update = QPushButton("检查更新")
         self.btn_update.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_update.clicked.connect(self.open_update_dialog)
-        h_lay.addWidget(self.btn_update)
+        brand_row.addWidget(self.btn_update)
 
         btn_guide = QPushButton("调用指南")
         btn_guide.setCursor(Qt.CursorShape.PointingHandCursor)
         btn_guide.clicked.connect(self.open_usage_guide)
-        h_lay.addWidget(btn_guide)
-
-        h_lay.addStretch(1)
+        brand_row.addWidget(btn_guide)
 
         lbl_cam = QLabel("视频源")
         lbl_cam.setStyleSheet("color:#9CA3AF; font-size:12px; font-weight:600;")
         h_lay.addWidget(lbl_cam)
 
         self.combo_cam = QComboBox()
+        self.combo_cam.setSizeAdjustPolicy(QComboBox.SizeAdjustPolicy.AdjustToMinimumContentsLengthWithIcon)
+        self.combo_cam.setMinimumContentsLength(14)
         self._populate_cameras(initial=True)
         self.combo_cam.currentIndexChanged.connect(self._on_camera_changed)
         h_lay.addWidget(self.combo_cam)
@@ -305,11 +324,16 @@ class MainWindow(QMainWindow):
         self.combo_res.currentIndexChanged.connect(self._on_res_changed)
         h_lay.addWidget(self.combo_res)
 
+        self.btn_camera = QPushButton("开启摄像头")
+        self.btn_camera.clicked.connect(self._toggle_camera)
+        h_lay.addWidget(self.btn_camera)
+
         self.btn_vcam = QPushButton()
         self.btn_vcam.setCursor(Qt.CursorShape.PointingHandCursor)
         self.btn_vcam.clicked.connect(self._on_toggle_vcam)
         self._refresh_vcam_btn()
         h_lay.addWidget(self.btn_vcam)
+        h_lay.addStretch(1)
 
         vbox.addWidget(header)
 
@@ -353,11 +377,10 @@ class MainWindow(QMainWindow):
         self.sw_mirror.toggled.connect(self._on_mirror_toggled)
         cs_lay.addWidget(self.sw_mirror)
 
-        cs_lay.addStretch(1)
-
-        self.lbl_vcam_hint = QLabel("就绪")
+        self.lbl_vcam_hint = QLabel("摄像头已关闭")
+        self.lbl_vcam_hint.setSizePolicy(QSizePolicy.Policy.Ignored, QSizePolicy.Policy.Preferred)
         self.lbl_vcam_hint.setStyleSheet("color:#8B93A4; font-size:12px;")
-        cs_lay.addWidget(self.lbl_vcam_hint)
+        cs_lay.addWidget(self.lbl_vcam_hint, stretch=1)
 
         btn_raw = QPushButton("按住对比原片")
         btn_raw.setCursor(Qt.CursorShape.PointingHandCursor)
@@ -366,6 +389,9 @@ class MainWindow(QMainWindow):
         cs_lay.addWidget(btn_raw)
 
         mon_col.addWidget(ctrl_strip)
+        self.microphone = MicrophoneBar(self.cfg)
+        self.microphone.settings_changed.connect(self._schedule_save)
+        mon_col.addWidget(self.microphone)
         workspace.addLayout(mon_col, stretch=1)
 
         # Right Inspector Column (420px width for 5 studio modules)
@@ -916,26 +942,61 @@ class MainWindow(QMainWindow):
         if idx is not None:
             self.cfg.camera_index = int(idx)
             self._schedule_save()
-            self.camera.start_device(self.cfg.camera_index, self.cfg.width, self.cfg.height)
-            self.processor.reset_temporal_states()
+            if self._camera_enabled:
+                self.camera.start_device(self.cfg.camera_index, self.cfg.width, self.cfg.height)
+                self.processor.reset_temporal_states()
 
     def _on_res_changed(self) -> None:
         res = self.combo_res.currentData()
         if res is not None:
             self.cfg.width, self.cfg.height = int(res[0]), int(res[1])
             self._schedule_save()
-            self.camera.start_device(self.cfg.camera_index, self.cfg.width, self.cfg.height)
-            self.processor.reset_temporal_states()
+            if self._camera_enabled:
+                self.camera.start_device(self.cfg.camera_index, self.cfg.width, self.cfg.height)
+                self.processor.reset_temporal_states()
+
+    def _toggle_camera(self) -> None:
+        if self._camera_enabled:
+            self._stop_camera()
+            return
+        if self.processor.isRunning():
+            self.preview.set_waiting_message("摄像头正在停止，请稍后重试")
+            return
+        self._camera_enabled = True
+        self.btn_camera.setText("关闭摄像头")
+        self.lbl_vcam_hint.setText("等待摄像头")
+        self.lbl_vcam_hint.setToolTip("")
+        self._last_vcam_hint = ""
+        self.processor.mark_ui_frame_consumed()
+        self.processor.reset_temporal_states()
+        self.camera.start_device(self.cfg.camera_index, self.cfg.width, self.cfg.height)
+        self.processor.start()
+        self._sync_cam_waiting_hint()
+
+    def _stop_camera(self) -> None:
+        self._camera_enabled = False
+        self.processor.stop()
+        self.camera.stop()
+        self.btn_camera.setText("开启摄像头")
+        self.preview.clear_frame()
+        self.lbl_vcam_hint.setText("摄像头已关闭")
+        self.lbl_vcam_hint.setToolTip("")
+        self.lbl_gpu_sub.setText("摄像头已关闭")
+        self._last_gpu_sub = ""
+        self._refresh_vcam_btn()
 
     def _refresh_vcam_btn(self, active: bool | None = None) -> None:
         if active is None:
             active = self.processor.vcam.active
-        if self.cfg.virtual_cam_enabled and active:
-            text, style = "● ON AIR · 虚拟摄像头推流中", "TallyOn"
+        self.btn_vcam.setEnabled(self._camera_enabled)
+        if not self._camera_enabled:
+            text, style = "虚拟摄像头已关闭", "TallyOff"
+        elif self.cfg.virtual_cam_enabled and active:
+            text, style = "虚拟摄像头运行中", "TallyOn"
         elif self.cfg.virtual_cam_enabled:
-            text, style = "○ 虚拟摄像头等待画面 / 重连中", "TallyOff"
+            text, style = "虚拟摄像头等待画面", "TallyOff"
         else:
-            text, style = "○ 开启虚拟摄像头推流", "TallyOff"
+            text, style = "开启虚拟摄像头", "TallyOff"
         if self.btn_vcam.text() == text and self.btn_vcam.objectName() == style:
             return
         self.btn_vcam.setText(text)
@@ -944,6 +1005,8 @@ class MainWindow(QMainWindow):
         self.btn_vcam.style().polish(self.btn_vcam)
 
     def _on_toggle_vcam(self) -> None:
+        if not self._camera_enabled:
+            return
         self.cfg.virtual_cam_enabled = not self.cfg.virtual_cam_enabled
         self._refresh_vcam_btn()
         self._schedule_save()
@@ -1069,6 +1132,8 @@ class MainWindow(QMainWindow):
 
     def _on_frame_ready(self, qimg: QImage, stats: dict) -> None:
         self.processor.mark_ui_frame_consumed()
+        if not self._camera_enabled:
+            return
         self.preview.update_frame(
             qimg,
             stats,
@@ -1085,6 +1150,7 @@ class MainWindow(QMainWindow):
         if vcam_hint != self._last_vcam_hint:
             self._last_vcam_hint = vcam_hint
             self.lbl_vcam_hint.setText(vcam_hint)
+            self.lbl_vcam_hint.setToolTip(vcam_hint)
 
     def showEvent(self, event: QShowEvent) -> None:
         self.processor.preview_visible = True
@@ -1130,6 +1196,8 @@ class MainWindow(QMainWindow):
         dlg.exec()
 
     def closeEvent(self, event: QCloseEvent) -> None:
+        self.microphone.stop()
+        self._stop_camera()
         if not self._force_quit:
             event.ignore()
             self.hide()
@@ -1137,6 +1205,5 @@ class MainWindow(QMainWindow):
         self._save_timer.stop()
         self._cam_watch.stop()
         self.cfg.save()
-        self.processor.stop()
-        self.camera.stop()
+        self.processor.wait()
         event.accept()
