@@ -1,0 +1,14 @@
+# Virtual environment & caches
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+
+# Build & installer artifacts (>100 MB binaries belong in GitHub Releases, not git objects)
+build/
+dist/
+release/
+
+# Local user runtime config
+config.json
+config.json.tmp
